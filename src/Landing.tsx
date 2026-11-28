@@ -48,7 +48,7 @@ export function Landing() {
           Enter price and rent. BRIX shows true cash flow, cash-on-cash, cap rate, DSCR and your max offer, then compares rental, BRRRR and flip on the same property.
         </p>
         <div className="landing-cta">
-          <button className="primary" type="button" onClick={() => window.location.assign("/account")}>
+          <button className="primary" type="button" onClick={() => window.location.assign("/analyze")}>
             Analyze a deal free <ArrowRight size={18} />
           </button>
           <button className="secondary" type="button" onClick={() => window.location.assign("/app")}>I have an account</button>

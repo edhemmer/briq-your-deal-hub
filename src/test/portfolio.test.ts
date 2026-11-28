@@ -4,6 +4,10 @@ import { analyzeOwned, monthsBetween, portfolioTotals } from "../core/portfolio"
 
 const inputs: AnalyzerInputs = {
   ...DEFAULT_ASSUMPTIONS,
+  // Golden fixtures pin the rates they were computed with, independent of the live market snapshot.
+  interestRate: 7.75,
+  refiRate: 8.25,
+  houseHackRate: 7.0,
   purchasePrice: 229000,
   monthlyRent: 2050,
   annualTaxes: 6100,

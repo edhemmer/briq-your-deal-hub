@@ -103,7 +103,7 @@ describe("Specification 004 manual address and Property intake slice", () => {
     expect(listingUrlIntake).toContain('invokeBrixFunction<unknown>("extract-listing"');
     expect(propertyIntake).toContain("record_listing_url_import_result");
     expect(propertyIntake).toContain("source_url: draft.sourceUrl?.trim() || null");
-    expect(app).toContain("Import source candidates");
+    expect(app).toContain("Import from a listing link");
     expect(app).toContain("Accept/edit");
     expect(app).toContain("Review URL");
     expect(listingMigration).toContain("create table if not exists public.intake_value_proposals");

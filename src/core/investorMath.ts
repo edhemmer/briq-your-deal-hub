@@ -17,18 +17,21 @@
  */
 
 export const MARKET_DEFAULTS = {
-  asOf: "2026-11-12",
-  primaryRate30y: 7.11,
-  investmentRate30y: 7.75,
-  dscrRate30y: 8.25,
+  asOf: "2026-11-19",
+  primaryRate30y: 7.28,
+  // Primary + 0.625 and + 1.125, rounded to the nearest 1/8 (same rule as marketRates.ratesFromPrimary).
+  investmentRate30y: 7.875,
+  dscrRate30y: 8.375,
   hardMoneyRate: 11,
   hardMoneyPointsPct: 2,
-  fhaRate30y: 7.0,
+  fhaRate30y: 7.125,
   fhaUpfrontMipPct: 1.75,
   fhaAnnualMipPct: 0.55,
   fhaLoanLimitFloor1Unit: 541287,
+  // HUD 2026 national floor limits for 1-4 units (Mortgagee Letter 2025-23).
+  fhaLoanLimitFloorByUnits: [541287, 693050, 837700, 1041125],
   sources: [
-    "Freddie Mac PMMS: 30-year fixed averaged 7.11% for the week of Nov 12, 2026.",
+    "Freddie Mac PMMS: 30-year fixed averaged 7.28% for the week of Nov 19, 2026.",
     "Conventional investment-property loans typically price about 0.50%-0.75% above primary-residence rates.",
     "DSCR loans typically price about 1.0%-1.5% above primary-residence rates.",
     "Hard-money / fix-and-flip loans in 2026 commonly run about 10%-12% interest plus 1.5-3 points.",
@@ -512,7 +515,7 @@ export function rentalVerdict(input: AnalyzerInputs, r: RentalAnalysis): Verdict
       label: "Debt service coverage (DSCR)",
       value: r.dscr === null ? "No loan" : r.dscr.toFixed(2),
       pass: r.dscr === null || r.dscr >= input.targetDscr,
-      benchmark: `≥ ${input.targetDscr.toFixed(2)} (typical DSCR-lender minimum)`,
+      benchmark: `≥ ${input.targetDscr.toFixed(2)} (NOI ÷ debt service; stricter than most DSCR lenders' rent ÷ PITIA)`,
     },
     {
       label: "Break-even occupancy",

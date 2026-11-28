@@ -36,7 +36,7 @@ describe("package / batch intake source boundaries", () => {
     expect(core).not.toContain("create_canonical_deal");
     expect(core).not.toContain("createRemoteDeal");
     expect(app).toContain("createManualDraftFromPackageItem");
-    expect(app).toContain("Package / Batch");
+    expect(app).toContain("Several properties");
   });
 
   it("keeps provider integrations dormant and absent from the package UI", () => {

@@ -217,6 +217,7 @@ export type StrategyScore = {
   why: string[];
   risks: string[];
   missing: string[];
+  economics: EconomicFit;
 };
 
 export type StrategyInsight = {
@@ -230,8 +231,16 @@ export type StrategyInsight = {
   verification: string[];
 };
 
+/** Deterministic economic read for one strategy, from the shared investor engine. */
+export type EconomicFit = {
+  status: "pass" | "marginal" | "fail" | "unknown";
+  headline: string;
+};
+
 export type DealAnalysis = {
-  decision: "Visit" | "Research first" | "Do not visit yet";
+  decision: "Visit" | "Research first" | "Do not visit yet" | "Pass at this price";
+  /** Economics of the primary strategy; drives the decision alongside data readiness. */
+  economics: EconomicFit;
   confidence: number;
   readiness: number;
   affordability: number;
