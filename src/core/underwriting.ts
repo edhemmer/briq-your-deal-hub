@@ -170,7 +170,9 @@ export function scoreStrategy(deal: DealFacts, strategyId: string): StrategyScor
 
 /** Strategy categories whose economics BRIX can test today; they need passing numbers to earn "Visit". */
 const ECONOMICS_REQUIRED = new Set(["rental", "renovation"]);
-const RENTAL_STRATEGIES = new Set(["buy_and_hold", "long_term_rental", "mid_term_rental", "short_term_rental", "hybrid_rental"]);
+const RENTAL_STRATEGIES = new Set(["buy_and_hold", "long_term_rental"]);
+/** Furnished / nightly strategies need nightly rate, occupancy, furnishing and platform fees; BRIX doesn't model them yet. */
+const FURNISHED_STRATEGIES = new Set(["mid_term_rental", "short_term_rental", "hybrid_rental"]);
 const FLIP_STRATEGIES = new Set(["fix_and_flip", "value_add"]);
 const BRRRR_STRATEGIES = new Set(["brrrr", "hybrid_brrrr"]);
 
@@ -190,6 +192,10 @@ export function economicFit(deal: DealFacts, strategyId: string): EconomicFit {
     if (verdict.tone === "strong") return { status: "pass", headline: `Meets your rental targets: ${cf}, ${dscr}.` };
     if (verdict.tone === "workable") return { status: "marginal", headline: `Cash flows but misses some targets: ${cf}, ${dscr}.` };
     return { status: "fail", headline: `Loses money at this price: ${cf}, ${dscr}.` };
+  }
+
+  if (FURNISHED_STRATEGIES.has(strategyId)) {
+    return { status: "unknown", headline: "BRIX doesn't model furnished or nightly rentals yet (nightly rate, occupancy, furnishing, cleaning and platform fees). Don't rely on long-term rent math for this strategy." };
   }
 
   if (FLIP_STRATEGIES.has(strategyId)) {

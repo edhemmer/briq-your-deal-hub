@@ -4,6 +4,10 @@ import { analyzeHouseHack, brixRead, localMarketInsights, riskFlags, stressTest,
 import { loadMarketContext, type MarketContext } from "../core/marketContext";
 import type { PhotoFinding } from "../core/photoCheck";
 import { AreaCheckCard } from "./AreaCheckCard";
+import { ListingIntakePanel } from "./ListingIntakePanel";
+import { PropertyCheckCard } from "./PropertyCheckCard";
+import { buildPropertyCheck, type InputSource, type KeyInput } from "../core/propertyCheck";
+import type { ParsedListing } from "../core/listingText";
 import { PhotoCheckCard } from "./PhotoCheckCard";
 import { STATIC_MARKET_RATES, loadMarketRates, type MarketRates } from "../core/marketRates";
 import {
@@ -84,7 +88,7 @@ const GROUPS: Array<{ title: string; views: AnalyzerView[]; fields: FieldDef[] }
       { key: "shortTermLoanToCostPct", label: "Loan-to-cost", unit: "%", step: 1 },
       { key: "shortTermRate", label: "Interest rate", unit: "%", step: 0.25, market: true },
       { key: "shortTermPointsPct", label: "Points", unit: "%", step: 0.25 },
-      { key: "rehabMonths", label: "Months to stabilize (BRRRR)", unit: "mo", step: 1 },
+      { key: "rehabMonths", label: "Months until refinance (BRRRR)", unit: "mo", step: 1, hint: "Most lenders want 6-12 months of ownership before a cash-out refi. Hard-money interest runs the whole time." },
       { key: "flipHoldMonths", label: "Months to sell (flip)", unit: "mo", step: 1 },
     ],
   },
@@ -169,17 +173,21 @@ export function DealAnalyzer({
   photoFindings = [],
   onSavePhotoFindings,
   publicMode = false,
+  onListingApplied,
 }: {
   deal: DealLike;
   initialView?: AnalyzerView;
   canSave: boolean;
   saveState: AnalyzerSaveState;
   saveMessage?: string;
-  onSave: (inputs: AnalyzerInputs) => void;
+  /** Saves analyzer inputs, plus any property facts read from a listing. */
+  onSave: (inputs: AnalyzerInputs, facts?: Partial<DealLike>) => void;
   photoFindings?: PhotoFinding[];
   onSavePhotoFindings?: (findings: PhotoFinding[]) => Promise<void>;
   /** No-account analyzer: hide save controls instead of showing them disabled. */
   publicMode?: boolean;
+  /** Lets the host page reflect facts read from a listing (e.g. show the address). */
+  onListingApplied?: (facts: Partial<DealLike>) => void;
 }) {
   const [market, setMarket] = useState<MarketRates>(STATIC_MARKET_RATES);
   useEffect(() => {
@@ -187,18 +195,27 @@ export function DealAnalyzer({
     void loadMarketRates().then((rates) => { if (active) setMarket(rates); });
     return () => { active = false; };
   }, []);
+  // Facts read from a listing screenshot or paste, layered over the saved Deal until saved.
+  const [listing, setListing] = useState<ParsedListing | null>(null);
+  const [factsOverride, setFactsOverride] = useState<Partial<DealLike>>({});
+  const [sources, setSources] = useState<Partial<Record<KeyInput["key"], InputSource>>>({});
+  const effDeal = useMemo<DealLike>(() => ({ ...deal, ...factsOverride }), [deal, factsOverride]);
   const [local, setLocal] = useState<MarketContext | null>(null);
   useEffect(() => {
     let active = true;
-    void loadMarketContext(deal.zip).then((ctx) => { if (active) setLocal(ctx); });
+    void loadMarketContext(effDeal.zip).then((ctx) => { if (active) setLocal(ctx); });
     return () => { active = false; };
-  }, [deal.zip]);
+  }, [effDeal.zip]);
   const [memoState, setMemoState] = useState<"idle" | "working" | "failed">("idle");
   const savedInputs = useMemo(() => inputsFromDeal(deal, market), [deal, market]);
   const marketDefaults: Partial<Record<keyof AnalyzerInputs, unknown>> = { ...DEFAULT_ASSUMPTIONS, interestRate: market.investmentRate30y, refiRate: market.dscrRate30y };
   const [inputs, setInputs] = useState<AnalyzerInputs>(savedInputs);
   const [view, setView] = useState<AnalyzerView>(initialView);
-  useEffect(() => setInputs(savedInputs), [savedInputs]);
+  // Reset only when the saved numbers really change, not when the Deal object is merely recreated
+  // (e.g. typing an address), which would wipe what the user has entered.
+  const savedKey = JSON.stringify(savedInputs);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setInputs(savedInputs), [savedKey]);
 
   const dirty = JSON.stringify(inputs) !== JSON.stringify(savedInputs);
   const rental = useMemo(() => analyzeRental(inputs), [inputs]);
@@ -208,17 +225,51 @@ export function DealAnalyzer({
   const maxOffer = useMemo(() => maxRentalOffer(inputs), [inputs]);
   const takes = useMemo(() => whatItTakes(inputs), [inputs]);
   const stress = useMemo(() => stressTest(inputs), [inputs]);
-  const localInsight = useMemo(() => localMarketInsights(inputs, deal, local), [inputs, deal, local]);
+  const localInsight = useMemo(() => localMarketInsights(inputs, effDeal, local), [inputs, effDeal, local]);
   const flags = useMemo(() => {
-    const all = [...riskFlags(inputs, deal, rental), ...(localInsight?.flags ?? [])];
+    const all = [...riskFlags(inputs, effDeal, rental), ...(localInsight?.flags ?? [])];
     const order = { high: 0, medium: 1, info: 2 } as const;
     return all.sort((a, b) => order[a.severity] - order[b.severity]);
-  }, [inputs, deal, rental, localInsight]);
+  }, [inputs, effDeal, rental, localInsight]);
   const read = useMemo(() => brixRead(inputs, rental), [inputs, rental]);
   const houseHack = useMemo(() => analyzeHouseHack(inputs), [inputs]);
   const tax = useMemo(() => taxView(inputs, rental), [inputs, rental]);
 
-  const update = (key: keyof AnalyzerInputs, value: number | boolean | undefined) => setInputs((current) => ({ ...current, [key]: value }));
+  const KEY_INPUTS = ["purchasePrice", "monthlyRent", "annualTaxes", "annualInsurance", "units", "rehabBudget"] as const;
+  const update = (key: keyof AnalyzerInputs, value: number | boolean | undefined, source: InputSource = "you") => {
+    setInputs((current) => ({ ...current, [key]: value }));
+    if ((KEY_INPUTS as readonly string[]).includes(key)) setSources((current) => ({ ...current, [key]: source }));
+  };
+  const propertyCheck = useMemo(() => buildPropertyCheck({
+    inputs,
+    facts: { yearBuilt: effDeal.yearBuilt, beds: effDeal.beds, zip: effDeal.zip },
+    sources,
+    listing,
+    market: local,
+    photoFindings,
+  }), [inputs, effDeal, sources, listing, local, photoFindings]);
+  const hasFacts = Object.keys(factsOverride).length > 0;
+  const dirtyAll = dirty || hasFacts;
+
+  function applyListing(parsed: ParsedListing) {
+    const f = parsed.facts;
+    const val = (k: keyof ParsedListing["facts"]) => f[k]?.value;
+    const facts: Partial<DealLike> = {};
+    for (const k of ["address", "city", "state", "zip", "propertyType"] as const) if (typeof val(k) === "string") (facts as Record<string, unknown>)[k] = val(k);
+    for (const k of ["beds", "baths", "squareFeet", "yearBuilt"] as const) if (typeof val(k) === "number") (facts as Record<string, unknown>)[k] = val(k);
+    setFactsOverride((current) => ({ ...current, ...facts }));
+    setListing(parsed);
+    onListingApplied?.(facts);
+    const next: Partial<AnalyzerInputs> = {};
+    const nextSources: Partial<Record<KeyInput["key"], InputSource>> = {};
+    if (typeof val("listPrice") === "number") { next.purchasePrice = val("listPrice") as number; nextSources.purchasePrice = "listing"; }
+    if (typeof val("units") === "number") { next.units = val("units") as number; nextSources.units = "listing"; }
+    if (typeof val("monthlyRent") === "number") { next.monthlyRent = val("monthlyRent") as number; nextSources.monthlyRent = "listing"; }
+    if (typeof val("annualTaxes") === "number") { next.annualTaxes = val("annualTaxes") as number; nextSources.annualTaxes = "listing"; }
+    if (typeof val("hoaMonthly") === "number") next.hoaMonthly = val("hoaMonthly") as number;
+    setInputs((current) => ({ ...current, ...next }));
+    setSources((current) => ({ ...current, ...nextSources }));
+  }
   const photoCard = (
     <PhotoCheckCard
       saved={photoFindings}
@@ -226,7 +277,7 @@ export function DealAnalyzer({
       rehabBudget={inputs.rehabBudget}
       canSave={canSave}
       onSave={onSavePhotoFindings}
-      onUseRehab={(amount) => update("rehabBudget", amount)}
+      onUseRehab={(amount) => update("rehabBudget", amount, "estimate")}
     />
   );
 
@@ -243,10 +294,10 @@ export function DealAnalyzer({
         <div className="analyzer-actions">
           {publicMode ? null : (
             <span className={`analyzer-save-state ${saveState}`} role="status" aria-live="polite">
-              {saveState === "saving" ? "Saving…" : saveState === "saved" && !dirty ? "Saved to Deal" : dirty ? "Unsaved changes" : saveMessage ?? ""}
+              {saveState === "saving" ? "Saving…" : saveState === "saved" && !dirtyAll ? "Saved to Deal" : dirtyAll ? "Unsaved changes" : saveMessage ?? ""}
             </span>
           )}
-          <button className="secondary compact" type="button" disabled={!dirty} onClick={() => setInputs(savedInputs)}>
+          <button className="secondary compact" type="button" disabled={!dirtyAll} onClick={() => { setInputs(savedInputs); setSources({}); setFactsOverride({}); setListing(null); }}>
             <RotateCcw size={16} /> Reset
           </button>
           <button
@@ -257,10 +308,10 @@ export function DealAnalyzer({
               setMemoState("working");
               void import("../core/dealMemoPdf")
                 .then((m) => m.downloadDealMemo({
-                  title: deal.address || "Deal",
-                  address: [deal.address, [deal.city, [deal.state, deal.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(Boolean).join(", "),
+                  title: effDeal.address || "Deal",
+                  address: [effDeal.address, [effDeal.city, [effDeal.state, effDeal.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(Boolean).join(", "),
                   inputs,
-                  deal,
+                  deal: effDeal,
                   market: local,
                   ratesNote: `Rates: Freddie Mac PMMS week of ${formatAsOf(market.asOf)} (${market.primaryRate30y}% 30-yr); investment loans ≈${market.investmentRate30y}%.`,
                 }))
@@ -271,13 +322,15 @@ export function DealAnalyzer({
             <FileDown size={16} /> {memoState === "working" ? "Building…" : memoState === "failed" ? "Retry memo" : "Deal Memo PDF"}
           </button>
           {publicMode ? null : (
-            <button className="primary compact" type="button" disabled={!canSave || !dirty || saveState === "saving"} onClick={() => onSave(inputs)}>
+            <button className="primary compact" type="button" disabled={!canSave || !dirtyAll || saveState === "saving"} onClick={() => { onSave(inputs, hasFacts ? factsOverride : undefined); setFactsOverride({}); }}>
               <Save size={16} /> Save analysis
             </button>
           )}
         </div>
       </div>
       {(saveState === "failed" || saveState === "stale" || saveState === "local") && saveMessage ? <p className={`analyzer-banner ${saveState}`}>{saveMessage}</p> : null}
+
+      <ListingIntakePanel applied={listing} onApply={applyListing} />
 
       <div className="analyzer-grid">
         <aside className="analyzer-inputs" aria-label="Assumptions">
@@ -311,20 +364,30 @@ export function DealAnalyzer({
           {view === "insights" && (
             verdict.tone === "incomplete" ? (
               <>
-                <EmptyResult text="Add a purchase price and monthly rent to get BRIX's read on this deal." />
-                <AreaCheckCard deal={deal} />
+                <EmptyResult text={listing ? "Add rent to get BRIX's read on this deal. The property check below shows what's still missing." : "Add a purchase price and monthly rent, or start from the listing above, to get BRIX's read on this deal."} />
+                {listing || inputs.purchasePrice > 0 ? <PropertyCheckCard
+                  check={propertyCheck}
+                  onUseTaxEstimate={(annual) => update("annualTaxes", annual, "estimate")}
+                  onUseRentBenchmark={(perUnit) => update("monthlyRent", Math.round(perUnit * Math.max(1, Math.round(inputs.units))), "estimate")}
+                /> : null}
+                <AreaCheckCard deal={effDeal} />
                 {photoCard}
               </>
             ) : (
               <>
-                <VerdictCard tone={verdict.tone} headline={verdict.headline} />
+                <VerdictCard tone={verdict.tone} headline={verdict.headline} caveat={propertyCheck.confidence === "high" ? undefined : propertyCheck.confidenceLine} />
+                <PropertyCheckCard
+                  check={propertyCheck}
+                  onUseTaxEstimate={(annual) => update("annualTaxes", annual, "estimate")}
+                  onUseRentBenchmark={(perUnit) => update("monthlyRent", Math.round(perUnit * Math.max(1, Math.round(inputs.units))), "estimate")}
+                />
                 {read ? (
                   <div className="analyzer-card brix-read">
                     <h5><Sparkles size={16} aria-hidden="true" /> BRIX's read</h5>
                     <p>{read}</p>
                   </div>
                 ) : null}
-                <AreaCheckCard deal={deal} />
+                <AreaCheckCard deal={effDeal} />
                 {photoCard}
                 <div className="analyzer-card">
                   <h5>{takes.alreadyMeets ? "How much room you have" : "What it would take to hit your targets"}</h5>
@@ -524,12 +587,12 @@ export function DealAnalyzer({
           {view === "projection" && (
             <>
               <div className="kpi-grid">
-                <Kpi label={`IRR (${rental.projection.length}-yr)`} value={pct(rental.irr)} tone={(rental.irr ?? -1) >= 0.1 ? "good" : (rental.irr ?? -1) >= 0 ? "warn" : "bad"} />
+                <Kpi label={`IRR (${rental.projection.length}-yr, pre-tax)`} sub="Before capital gains and depreciation recapture at sale" value={pct(rental.irr)} tone={(rental.irr ?? -1) >= 0.1 ? "good" : (rental.irr ?? -1) >= 0 ? "warn" : "bad"} />
                 <Kpi label="Equity multiple" value={rental.equityMultiple === null ? "n/a" : `${rental.equityMultiple.toFixed(2)}x`} />
                 <Kpi label="Total profit" value={usd(rental.totalProfit)} tone={rental.totalProfit >= 0 ? "good" : "bad"} />
                 <Kpi label="Net sale proceeds" value={usd(rental.saleProceeds)} sub="After selling costs and loan payoff" />
                 <Kpi label="Year-1 depreciation" value={usd(tax.annualDepreciation)} sub="27.5-yr straight line" />
-                <Kpi label="Year-1 after-tax cash flow" value={usd(tax.afterTaxCashFlow)} tone={tax.afterTaxCashFlow >= 0 ? "good" : "bad"} sub={tax.taxEffect >= 0 ? `${usd(tax.taxEffect)} tax savings at ${inputs.taxBracketPct}%` : `${usd(-tax.taxEffect)} tax at ${inputs.taxBracketPct}%`} />
+                <Kpi label="Year-1 after-tax cash flow" value={usd(tax.afterTaxCashFlow)} tone={tax.afterTaxCashFlow >= 0 ? "good" : "bad"} sub={tax.taxEffect >= 0 ? `${usd(tax.taxEffect)} tax savings at ${inputs.taxBracketPct}%, only if passive-loss rules let you use the loss (often limited above $100k income)` : `${usd(-tax.taxEffect)} tax at ${inputs.taxBracketPct}%`} />
               </div>
               <div className="analyzer-card table-scroll">
                 <table className="projection-table">
@@ -570,6 +633,7 @@ export function DealAnalyzer({
           )}
         </section>
       </div>
+      <p className="analyzer-disclaimer">BRIX is decision support, not investment, legal, tax or lending advice. It can only be as good as the numbers you confirm; verify rent, taxes, insurance, condition and legal use before you offer.</p>
     </div>
   );
 }
@@ -619,7 +683,7 @@ function NumberInput({ field, value, disabled, isDefault, marketAsOf, onChange }
   );
 }
 
-function VerdictCard({ tone, headline }: { tone: "strong" | "workable" | "weak" | "incomplete"; headline: string }) {
+function VerdictCard({ tone, headline, caveat }: { tone: "strong" | "workable" | "weak" | "incomplete"; headline: string; caveat?: string }) {
   const label = tone === "strong" ? "Strong deal" : tone === "workable" ? "Workable" : tone === "weak" ? "Doesn't pencil" : "Needs inputs";
   const Icon = tone === "strong" ? CheckCircle2 : tone === "weak" ? XCircle : CircleAlert;
   return (
@@ -628,6 +692,7 @@ function VerdictCard({ tone, headline }: { tone: "strong" | "workable" | "weak" 
       <div>
         <strong>{label}</strong>
         <p>{headline}</p>
+        {caveat ? <p className="verdict-caveat">{caveat}</p> : null}
       </div>
     </div>
   );

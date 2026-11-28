@@ -1,5 +1,6 @@
 // Public, read-only local market context by ZIP code. Free sources, no API keys:
 //  - U.S. Census Bureau ACS 2020-2024 5-year estimates (ZCTA level); needs the free CENSUS_API_KEY secret
+//  - ACS median real estate taxes / median home value -> local effective property-tax rate
 //  - BLS CPI "Rent of primary residence" (CUUR0000SEHA) via FRED, to bring survey-period rents to today
 // No user data is read or written.
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
@@ -19,6 +20,9 @@ const VARS = {
   rent4: "B25031_006E",
   rent5: "B25031_007E",
   medianHomeValue: "B25077_001E",
+  // Median real estate taxes paid by owner-occupied homes; divided by median value it gives the
+  // local effective property-tax rate BRIX uses to estimate taxes at a buyer's purchase price.
+  medianRealEstateTaxes: "B25103_001E",
   medianHouseholdIncome: "B19013_001E",
   occupied: "B25003_001E",
   renterOccupied: "B25003_003E",
@@ -59,6 +63,8 @@ serve(async (req) => {
         "5": adjust(acs.rent5),
       },
       medianHomeValue: acs.medianHomeValue,
+      medianRealEstateTaxes: acs.medianRealEstateTaxes,
+      effectiveTaxRate: acs.medianRealEstateTaxes && acs.medianHomeValue ? round(acs.medianRealEstateTaxes / acs.medianHomeValue, 5) : null,
       medianHouseholdIncome: acs.medianHouseholdIncome,
       renterShare: acs.occupied ? round((acs.renterOccupied ?? 0) / acs.occupied, 3) : null,
       rentalVacancyRate: renterPool > 0 ? round((acs.forRentVacant ?? 0) / renterPool, 3) : null,

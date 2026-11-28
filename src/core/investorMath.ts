@@ -122,7 +122,8 @@ export const DEFAULT_ASSUMPTIONS: Omit<AnalyzerInputs, "purchasePrice" | "monthl
   shortTermLoanToCostPct: 85,
   shortTermRate: MARKET_DEFAULTS.hardMoneyRate,
   shortTermPointsPct: MARKET_DEFAULTS.hardMoneyPointsPct,
-  rehabMonths: 4,
+  // Most cash-out refinance lenders require ~6 months of ownership ("seasoning").
+  rehabMonths: 6,
   refiLtvPct: 75,
   refiRate: MARKET_DEFAULTS.dscrRate30y,
   refiTermYears: 30,

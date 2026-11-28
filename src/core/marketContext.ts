@@ -8,6 +8,10 @@ export type MarketContext = {
   medianGrossRentToday: number | null;
   medianRentByBedroomsToday: Record<"studio" | "1" | "2" | "3" | "4" | "5", number | null>;
   medianHomeValue: number | null;
+  /** Median annual real estate taxes paid in the ZIP (ACS B25103). Absent on older deployments. */
+  medianRealEstateTaxes?: number | null;
+  /** Median taxes / median home value; the local effective property-tax rate. */
+  effectiveTaxRate?: number | null;
   medianHouseholdIncome: number | null;
   renterShare: number | null;
   rentalVacancyRate: number | null;

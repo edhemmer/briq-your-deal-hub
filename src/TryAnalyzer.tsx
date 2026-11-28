@@ -38,7 +38,18 @@ export function TryAnalyzer() {
         </div>
       </section>
 
-      <DealAnalyzer deal={deal} canSave={false} saveState="idle" onSave={() => undefined} publicMode />
+      <DealAnalyzer
+        deal={deal}
+        canSave={false}
+        saveState="idle"
+        onSave={() => undefined}
+        publicMode
+        onListingApplied={(facts) => {
+          const line = [facts.address, facts.city, facts.state].filter(Boolean).join(", ");
+          if (line) setAddress(line);
+          if (facts.zip) setZip(facts.zip);
+        }}
+      />
 
       <section className="try-save" aria-label="Save this deal">
         <Lock size={18} aria-hidden="true" />

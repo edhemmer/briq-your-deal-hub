@@ -8,6 +8,7 @@ const inputs: AnalyzerInputs = {
   interestRate: 7.75,
   refiRate: 8.25,
   houseHackRate: 7.0,
+  rehabMonths: 4,
   purchasePrice: 229000,
   monthlyRent: 2050,
   annualTaxes: 6100,

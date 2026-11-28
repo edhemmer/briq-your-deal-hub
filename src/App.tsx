@@ -3467,7 +3467,7 @@ function DealAnalysisSection({
   const [saveMessage, setSaveMessage] = useState<string | undefined>();
   const canSave = isAuthenticated && isOnline && Boolean(deal.dealVersion);
 
-  async function save(inputs: AnalyzerInputs) {
+  async function save(inputs: AnalyzerInputs, listingFacts?: Partial<DealFacts>) {
     if (!isAuthenticated) {
       setSaveState("local");
       setSaveMessage("Sign in to save this analysis to your Deal. Your numbers stay on screen until you leave.");
@@ -3480,8 +3480,12 @@ function DealAnalysisSection({
     }
     setSaveState("saving");
     setSaveMessage(undefined);
+    const fromListing = listingFacts ?? {};
+    const verification = { ...deal.verification };
+    for (const key of Object.keys(fromListing)) verification[key] = "source_backed";
     const facts: DealFacts = {
       ...deal,
+      ...fromListing,
       analyzer: inputs,
       listPrice: inputs.purchasePrice || undefined,
       monthlyRent: inputs.monthlyRent || undefined,
@@ -3499,7 +3503,7 @@ function DealAnalysisSection({
         facts,
         strategyId: deal.strategyId,
         strategyIntent: deal.strategyId,
-        verification: deal.verification,
+        verification,
       });
       onSaved(detail.deal);
       setSaveState("saved");
@@ -3529,7 +3533,7 @@ function DealAnalysisSection({
       canSave={canSave}
       saveState={saveState}
       saveMessage={saveMessage}
-      onSave={(inputs) => void save(inputs)}
+      onSave={(inputs, listingFacts) => void save(inputs, listingFacts as Partial<DealFacts> | undefined)}
       photoFindings={deal.photoFindings}
       onSavePhotoFindings={isAuthenticated ? savePhotoFindings : undefined}
     />
@@ -4829,6 +4833,7 @@ function Reports({ deal }: { deal?: DealFacts }) {
       <h3>Missing</h3><ul>{analysis.missing.map((item) => <li key={item}>{item}</li>)}</ul>
       <h3>Strategy comparison</h3>
       <p>{analysis.strategyInsight.headline}</p>
+      <p className="analyzer-disclaimer">Decision support only, not investment, legal, tax or lending advice. Verify every input before you act.</p>
       <ul>{analysis.strategyInsight.tradeoffs.map((item) => <li key={item}>{item}</li>)}</ul>
       <ul>{analysis.strategyScores.slice(0, 8).map((score) => <li key={score.strategyId}>{score.name}: {score.recommendation} ({score.score}/100)</li>)}</ul>
       <h3>Decision challenge</h3>

@@ -27,6 +27,8 @@ export async function downloadDecisionPdf(deal: DealFacts, analysis: DealAnalysi
     `Cap rate: ${analysis.capRate ? `${analysis.capRate}%` : "Missing"}`,
     `Cash-on-cash: ${analysis.cashOnCash ? `${analysis.cashOnCash}%` : "Missing"}`,
     "",
+    "Decision support only, not investment, legal, tax or lending advice. Verify every input.",
+    "",
     "Strategy comparison:",
     `- ${analysis.strategyInsight.headline}`,
     `- ${analysis.strategyInsight.explanation}`,
