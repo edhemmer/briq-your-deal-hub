@@ -2595,9 +2595,9 @@ function ManualPropertyIntakeDialog({
       <section className="manual-intake-dialog" role="dialog" aria-modal="true" aria-labelledby="manual-intake-title">
         <div className="panel-heading-row">
           <div>
-            <p className="eyebrow">Manual Property Intake</p>
-            <h2 id="manual-intake-title" ref={headingRef} tabIndex={-1}>{step === "property" ? "Property and opportunity" : step === "match" ? "Possible Property match" : step === "review" ? "Review manual intake" : "Intake complete"}</h2>
-            <p className="quiet">{isProfessional ? "Manual intake creates one canonical Deal through the server command." : "Start with what you know. Unknown optional values can stay blank and be verified later."}</p>
+            <p className="eyebrow">New deal</p>
+            <h2 id="manual-intake-title" ref={headingRef} tabIndex={-1}>{step === "property" ? "Add a property" : step === "match" ? "Is this a property you already have?" : step === "review" ? "Review and create the deal" : "Deal created"}</h2>
+            <p className="quiet">{isProfessional ? "Manual intake creates one canonical Deal through the server command." : "Start with what you know. Anything you leave blank can be filled in and verified later."}</p>
           </div>
           <button className="icon-button" type="button" aria-label="Close manual intake" onClick={onClose}><X size={18} /></button>
         </div>
@@ -2621,9 +2621,9 @@ function ManualPropertyIntakeDialog({
             <section className="workspace-card wide source-review-panel package-batch-panel">
               <div className="panel-heading-row">
                 <div>
-                  <p className="eyebrow">Package / Batch</p>
-                  <h3>Review multiple sources</h3>
-                  <p className="quiet">Upload a CSV/XLSX opportunity list or multiple related files. BRIX separates each item, keeps item-level errors, and waits for your explicit review before any Deal is created.</p>
+                  <p className="eyebrow">Several properties</p>
+                  <h3>Upload a list or files</h3>
+                  <p className="quiet">Drop in a spreadsheet of properties or a set of related files. BRIX splits them into separate items and waits for your review before creating any deal.</p>
                 </div>
                 {packageDraft && <span className="status-chip info">{packageDraft.status.replace(/_/g, " ")}</span>}
               </div>
@@ -2676,8 +2676,8 @@ function ManualPropertyIntakeDialog({
               <div className="panel-heading-row">
                 <div>
                   <p className="eyebrow">Listing URL</p>
-                  <h3>Import source candidates</h3>
-                  <p className="quiet">BRIX stores the URL, classifies the source, and proposes only values it can safely identify. You decide what enters the Deal.</p>
+                  <h3>Import from a listing link</h3>
+                  <p className="quiet">Paste a listing link. BRIX pulls the details it can confirm and you approve each one before it goes into the deal.</p>
                 </div>
                 {draft.listingImport && <span className={draft.listingImport.supportLevel === "unsupported" ? "status-chip warning" : "status-chip info"}>{draft.listingImport.supportLevel}</span>}
               </div>
@@ -2970,7 +2970,7 @@ function ManualPropertyIntakeDialog({
         <div className="manual-intake-actions">
           <button className="secondary" type="button" onClick={cancelIntake}>Cancel intake</button>
           {step !== "property" && step !== "complete" && <button className="secondary" type="button" onClick={() => setStep(step === "match" ? "property" : candidates.length ? "match" : "property")}>Back</button>}
-          {step === "property" && <button className="primary" type="button" onClick={() => void searchMatches()} disabled={status === "searching"}>{status === "searching" ? "Searching..." : "Next: check matches"}</button>}
+          {step === "property" && <button className="primary" type="button" onClick={() => void searchMatches()} disabled={status === "searching"}>{status === "searching" ? "Searching..." : "Continue"}</button>}
           {step === "match" && <button className="primary" type="button" onClick={() => setStep("review")} disabled={!draft.duplicateDecision}>Review intake</button>}
           {step === "review" && <button className="primary" type="button" onClick={() => void createDealFromIntake()} disabled={status === "creating"}>{status === "creating" ? "Creating..." : isOnline ? "Create Deal" : "Save on this device"}</button>}
         </div>
@@ -4818,6 +4818,7 @@ function Reports({ deal }: { deal?: DealFacts }) {
         <Stat label="Confidence" value={`${analysis.confidence}/100`} />
         <Stat label="Readiness" value={`${analysis.readiness}/100`} />
       </div>
+      <p className={`economics-note ${analysis.economics.status}`}>{analysis.economics.headline}</p>
       <h3>Financial read</h3>
       <div className="stat-row">
         <Stat label="Monthly payment" value={formatCurrency(analysis.monthlyPayment)} />

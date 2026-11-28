@@ -231,7 +231,10 @@ export function analyzeHouseHack(input: AnalyzerInputs): HouseHackAnalysis | nul
   const pi = monthlyPayment(totalLoan, input.houseHackRate, 30);
   const mip = (baseLoan * (input.houseHackMipPct / 100)) / 12;
   const tih = input.annualTaxes / 12 + input.annualInsurance / 12 + input.hoaMonthly;
-  const ownerRent = Math.min(input.ownerUnitRent, input.monthlyRent);
+  // When the owner's unit rent is not entered, assume an equal share of the building's rent;
+  // otherwise a blank field would count the unit you live in as rental income.
+  const ownerShare = input.ownerUnitRent > 0 ? input.ownerUnitRent : input.monthlyRent / Math.max(1, Math.round(input.units));
+  const ownerRent = Math.min(ownerShare, input.monthlyRent);
   const rentFromOtherUnits = Math.max(0, input.monthlyRent - ownerRent) * (1 - input.vacancyPct / 100);
   // Reserves on the whole building; management only on the rented units.
   const reserves = (input.monthlyRent * (input.maintenancePct + input.capexPct)) / 100 + rentFromOtherUnits * (input.managementPct / 100) + input.utilitiesMonthly + input.otherMonthlyExpenses;
@@ -256,8 +259,14 @@ export function analyzeHouseHack(input: AnalyzerInputs): HouseHackAnalysis | nul
     savingsVsRenting: input.comparableRentForYou > 0 ? input.comparableRentForYou - netMonthlyHousingCost : null,
     savingsVsRentingAfterEquity: input.comparableRentForYou > 0 ? input.comparableRentForYou - costAfterEquity : null,
     afterMoveOutCashFlow,
-    overFhaLimit: baseLoan > MARKET_DEFAULTS.fhaLoanLimitFloor1Unit * (input.units >= 2 ? 1.28 : 1),
+    overFhaLimit: baseLoan > fhaFloorLimit(input.units),
   };
+}
+
+/** FHA low-cost-area ("floor") limit by unit count. Local county limits can be higher. */
+export function fhaFloorLimit(units: number): number {
+  const u = Math.min(4, Math.max(1, Math.round(units)));
+  return MARKET_DEFAULTS.fhaLoanLimitFloorByUnits[u - 1];
 }
 
 // ---------- Taxes ----------

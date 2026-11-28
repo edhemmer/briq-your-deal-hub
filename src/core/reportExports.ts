@@ -13,6 +13,7 @@ export async function downloadDecisionPdf(deal: DealFacts, analysis: DealAnalysi
   pdf.setFontSize(10);
   const lines = [
     `Recommendation: ${analysis.decision}`,
+    `Numbers: ${analysis.economics.headline}`,
     `Confidence: ${analysis.confidence}/100`,
     `Readiness: ${analysis.readiness}/100`,
     `Strategy: ${analysis.primaryStrategy.name}`,
@@ -76,6 +77,7 @@ export async function downloadWorkbook(deal: DealFacts, analysis: DealAnalysis) 
         zip: deal.zip,
         strategy: analysis.primaryStrategy.name,
         recommendation: analysis.decision,
+        economics: analysis.economics.headline,
         confidence: analysis.confidence,
         readiness: analysis.readiness,
         purchase_price: deal.listPrice,

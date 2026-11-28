@@ -1,7 +1,7 @@
 import { FORMULA_REGISTRY_VERSION, executeFormula, formulaInput } from "./formulaRegistry";
-import { analyzeRental, inputsFromDeal } from "./investorMath";
+import { analyzeBrrrr, analyzeFlip, analyzeRental, inputsFromDeal, rentalVerdict } from "./investorMath";
 import { getStrategy, strategyCatalog } from "./strategyCatalog";
-import type { DealAnalysis, DealFacts, StrategyScore, StrategyInsight } from "./types";
+import type { DealAnalysis, DealFacts, EconomicFit, StrategyScore, StrategyInsight } from "./types";
 
 const REQUIRED_CORE: Array<keyof DealFacts> = ["address", "listPrice", "annualTaxes", "annualInsurance"];
 
@@ -14,10 +14,19 @@ export function analyzeDeal(deal: DealFacts): DealAnalysis {
   const confidence = clamp(Math.round((primary.confidence + readiness) / 2));
   const affordability = calculateAffordability(deal);
   const financials = calculateFinancials(deal);
-  const decision = confidence >= 78 && readiness >= 74 ? "Visit" : confidence >= 55 ? "Research first" : "Do not visit yet";
+  const economics = primary.economics;
+  // Data readiness alone never earns a "Visit": the primary strategy's numbers must not fail,
+  // and strategies whose economics BRIX can test must actually pass that test.
+  const testable = economics.status !== "unknown" || ECONOMICS_REQUIRED.has(getStrategy(primary.strategyId)?.category ?? "");
+  const decision: DealAnalysis["decision"] =
+    economics.status === "fail" ? "Pass at this price"
+    : confidence >= 78 && readiness >= 74 && (economics.status === "pass" || !testable) ? "Visit"
+    : confidence >= 55 ? "Research first"
+    : "Do not visit yet";
 
   return {
     decision,
+    economics,
     confidence,
     readiness,
     affordability,
@@ -125,18 +134,92 @@ export function scoreStrategy(deal: DealFacts, strategyId: string): StrategyScor
 
   if (missing.length > 0) score -= missing.length * 4;
   const confidence = clamp(score - risks.length * 5);
-  const recommendation = score >= 78 ? "Strong fit" : score >= 62 ? "Possible fit" : score >= 45 ? "Needs verification" : "Weak fit";
+
+  // Economic fit from the shared deterministic engine. Data completeness can make a deal
+  // *analyzable*; only the numbers can make it a *fit*.
+  const economics = economicFit(deal, strategy.id);
+  if (economics.status === "pass") {
+    score += 10;
+    why.unshift(economics.headline);
+  } else if (economics.status === "marginal") {
+    score = Math.min(score, 70);
+    risks.unshift(economics.headline);
+  } else if (economics.status === "fail") {
+    score = Math.min(score, 35);
+    risks.unshift(economics.headline);
+  } else {
+    // Unproven economics can be at most a "Possible fit".
+    score = Math.min(score, 74);
+  }
+
+  const finalScore = clamp(score);
+  const recommendation = finalScore >= 78 ? "Strong fit" : finalScore >= 62 ? "Possible fit" : finalScore >= 45 ? "Needs verification" : "Weak fit";
 
   return {
     strategyId: strategy.id,
     name: strategy.name,
-    score: clamp(score),
+    score: finalScore,
     confidence,
     recommendation,
     why: why.length ? why : ["Needs more source-backed facts before BRIX can explain fit."],
     risks,
     missing,
+    economics,
   };
+}
+
+/** Strategy categories whose economics BRIX can test today; they need passing numbers to earn "Visit". */
+const ECONOMICS_REQUIRED = new Set(["rental", "renovation"]);
+const RENTAL_STRATEGIES = new Set(["buy_and_hold", "long_term_rental", "mid_term_rental", "short_term_rental", "hybrid_rental"]);
+const FLIP_STRATEGIES = new Set(["fix_and_flip", "value_add"]);
+const BRRRR_STRATEGIES = new Set(["brrrr", "hybrid_brrrr"]);
+
+const money = (value: number) => formatCurrency(Math.round(value));
+
+/** Deterministic pass / marginal / fail read for one strategy, using the investor engine and the user's targets. */
+export function economicFit(deal: DealFacts, strategyId: string): EconomicFit {
+  if (!deal.listPrice) return { status: "unknown", headline: "Add a purchase price to test the numbers." };
+  const inputs = inputsFromDeal(deal);
+
+  if (RENTAL_STRATEGIES.has(strategyId)) {
+    if (!deal.monthlyRent) return { status: "unknown", headline: "Add rent support to test rental cash flow." };
+    const rental = analyzeRental(inputs);
+    const verdict = rentalVerdict(inputs, rental);
+    const cf = `${money(rental.monthlyCashFlow)}/mo cash flow`;
+    const dscr = rental.dscr === null ? "no loan" : `DSCR ${rental.dscr.toFixed(2)}`;
+    if (verdict.tone === "strong") return { status: "pass", headline: `Meets your rental targets: ${cf}, ${dscr}.` };
+    if (verdict.tone === "workable") return { status: "marginal", headline: `Cash flows but misses some targets: ${cf}, ${dscr}.` };
+    return { status: "fail", headline: `Loses money at this price: ${cf}, ${dscr}.` };
+  }
+
+  if (FLIP_STRATEGIES.has(strategyId)) {
+    if (!deal.arv) return { status: "unknown", headline: "Add an after-repair value to test flip profit." };
+    const flip = analyzeFlip(inputs);
+    if (!flip) return { status: "unknown", headline: "Add an after-repair value to test flip profit." };
+    const margin = `${(flip.profitMargin * 100).toFixed(1)}% margin`;
+    if (flip.netProfit <= 0) return { status: "fail", headline: `Flip loses ${money(-flip.netProfit)} after all costs (${margin}).` };
+    if (flip.profitMargin >= 0.15 && flip.passesSeventyPercentRule) {
+      return { status: "pass", headline: `Flip nets ${money(flip.netProfit)} (${margin}) and passes the 70% rule.` };
+    }
+    return { status: "marginal", headline: `Thin flip: ${money(flip.netProfit)} profit (${margin}); 70% rule max offer ${money(flip.maxAllowableOffer70)}.` };
+  }
+
+  if (BRRRR_STRATEGIES.has(strategyId)) {
+    if (!deal.arv || !deal.monthlyRent) return { status: "unknown", headline: "Add after-repair value and rent to test the BRRRR refinance." };
+    const brrrr = analyzeBrrrr(inputs);
+    if (!brrrr) return { status: "unknown", headline: "Add an after-repair value to test the BRRRR refinance." };
+    const left = brrrr.allCashRecovered ? "all cash recovered" : `${money(brrrr.cashLeftInDeal)} left in`;
+    const cf = `${money(brrrr.monthlyCashFlow)}/mo after refi`;
+    if (brrrr.monthlyCashFlow < 0 || (brrrr.dscr !== null && brrrr.dscr < 1)) {
+      return { status: "fail", headline: `Refinance doesn't carry: ${cf}, ${left}.` };
+    }
+    const cocOk = brrrr.allCashRecovered || (brrrr.cashOnCash ?? 0) >= inputs.targetCashOnCashPct / 100;
+    const dscrOk = brrrr.dscr === null || brrrr.dscr >= inputs.targetDscr;
+    if (cocOk && dscrOk) return { status: "pass", headline: `BRRRR works: ${cf}, ${left}.` };
+    return { status: "marginal", headline: `BRRRR is tight: ${cf}, ${left}.` };
+  }
+
+  return { status: "unknown", headline: "BRIX doesn't test this strategy's economics yet; verify them with your own numbers." };
 }
 
 export function missingFields(deal: DealFacts) {
@@ -184,6 +267,7 @@ function bullCase(deal: DealFacts, primary: StrategyScore) {
 function bearCase(deal: DealFacts, primary: StrategyScore, missing: string[]) {
   const strategy = getStrategy(primary.strategyId);
   return [
+    ...(primary.economics.status === "fail" || primary.economics.status === "marginal" ? [primary.economics.headline] : []),
     missing.length ? `Decision quality is limited by missing data: ${missing.slice(0, 3).join(", ")}.` : "Remaining risk depends on source quality and inspection findings.",
     strategy?.failureScenarios[0] ? `Failure path: ${strategy.failureScenarios[0]}.` : "The strategy can fail if assumptions are too optimistic.",
     !deal.annualInsurance ? "Insurance is not verified, so carrying cost may be understated." : "Insurance is available but should still be verified against the final use.",

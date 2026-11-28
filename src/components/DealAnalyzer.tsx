@@ -168,6 +168,7 @@ export function DealAnalyzer({
   onSave,
   photoFindings = [],
   onSavePhotoFindings,
+  publicMode = false,
 }: {
   deal: DealLike;
   initialView?: AnalyzerView;
@@ -177,6 +178,8 @@ export function DealAnalyzer({
   onSave: (inputs: AnalyzerInputs) => void;
   photoFindings?: PhotoFinding[];
   onSavePhotoFindings?: (findings: PhotoFinding[]) => Promise<void>;
+  /** No-account analyzer: hide save controls instead of showing them disabled. */
+  publicMode?: boolean;
 }) {
   const [market, setMarket] = useState<MarketRates>(STATIC_MARKET_RATES);
   useEffect(() => {
@@ -238,9 +241,11 @@ export function DealAnalyzer({
           ))}
         </div>
         <div className="analyzer-actions">
-          <span className={`analyzer-save-state ${saveState}`} role="status" aria-live="polite">
-            {saveState === "saving" ? "Saving…" : saveState === "saved" && !dirty ? "Saved to Deal" : dirty ? "Unsaved changes" : saveMessage ?? ""}
-          </span>
+          {publicMode ? null : (
+            <span className={`analyzer-save-state ${saveState}`} role="status" aria-live="polite">
+              {saveState === "saving" ? "Saving…" : saveState === "saved" && !dirty ? "Saved to Deal" : dirty ? "Unsaved changes" : saveMessage ?? ""}
+            </span>
+          )}
           <button className="secondary compact" type="button" disabled={!dirty} onClick={() => setInputs(savedInputs)}>
             <RotateCcw size={16} /> Reset
           </button>
@@ -265,9 +270,11 @@ export function DealAnalyzer({
           >
             <FileDown size={16} /> {memoState === "working" ? "Building…" : memoState === "failed" ? "Retry memo" : "Deal Memo PDF"}
           </button>
-          <button className="primary compact" type="button" disabled={!canSave || !dirty || saveState === "saving"} onClick={() => onSave(inputs)}>
-            <Save size={16} /> Save analysis
-          </button>
+          {publicMode ? null : (
+            <button className="primary compact" type="button" disabled={!canSave || !dirty || saveState === "saving"} onClick={() => onSave(inputs)}>
+              <Save size={16} /> Save analysis
+            </button>
+          )}
         </div>
       </div>
       {(saveState === "failed" || saveState === "stale" || saveState === "local") && saveMessage ? <p className={`analyzer-banner ${saveState}`}>{saveMessage}</p> : null}
@@ -412,7 +419,7 @@ export function DealAnalyzer({
                 ["Rent collected from other units", -houseHack.rentFromOtherUnits],
                 ["Net monthly housing cost", houseHack.netMonthlyHousingCost],
               ]} />
-              {inputs.ownerUnitRent <= 0 ? <p className="max-offer warn">Enter the rent of the unit you'll live in, so BRIX doesn't count it as income.</p> : null}
+              {inputs.ownerUnitRent <= 0 ? <p className="max-offer warn">Using an equal share of the rent ({usd(inputs.monthlyRent / Math.max(1, Math.round(inputs.units)))}/mo) for the unit you'll live in. Enter its real rent for a sharper number.</p> : null}
               {houseHack.overFhaLimit ? <p className="max-offer warn">This loan may exceed the FHA limit for this county. Check HUD's lookup or use a conventional owner-occupied loan.</p> : null}
               <p className="analyzer-footnote">FHA requires you to move in within 60 days and live there at least a year. 3-4 unit FHA purchases must pass a self-sufficiency test: 75% of total rent has to cover the full payment. Upfront MIP is financed; annual MIP is modeled on the base loan.</p>
             </>
